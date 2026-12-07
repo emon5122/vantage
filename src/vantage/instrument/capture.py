@@ -13,8 +13,8 @@ writes:
 Does not modify, inject, replay, or generate any traffic. It records what the
 app sends/receives during NORMAL play, which you drive by hand (see Objective 7).
 """
+
 import argparse
-import base64
 import json
 import os
 import sys
@@ -26,35 +26,39 @@ try:
 except ImportError:
     frida = None
 
-from vantage.instrument.process import Logger, C, load_json, get_device
+from vantage.instrument.process import C, Logger, get_device, load_json
+from vantage.protocol.fpnn import iter_stream
 
-import os
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # src/vantage
 AGENT = os.path.join(PKG, "agent")
 CONFIGS = os.path.join(PKG, "configs")
 HERE = PKG
-from vantage.protocol.fpnn import iter_stream
 
 AGENT_FILES = [
-    "agent/core/logger.js", "agent/core/utils.js", "agent/core/state.js",
+    "agent/core/logger.js",
+    "agent/core/utils.js",
+    "agent/core/state.js",
     "agent/hooks/fpnn_capture.js",
 ]
-BOOTSTRAP = "(function(){ KS.phase5.init(); rpc.exports={ping:function(){return 'pong';}}; " \
-            "KS.log.important('BOOT','capture_ready',{}); })();"
+BOOTSTRAP = (
+    "(function(){ KS.phase5.init(); rpc.exports={ping:function(){return 'pong';}}; "
+    "KS.log.important('BOOT','capture_ready',{}); })();"
+)
 
 
 def build_agent(config):
-    parts = ["globalThis.KS_CONFIG = %s;" % json.dumps(config)]
+    parts = [f"globalThis.KS_CONFIG = {json.dumps(config)};"]
     for rel in AGENT_FILES:
         with open(os.path.join(PKG, rel), encoding="utf-8") as f:
-            parts.append("// %s\n%s" % (rel, f.read()))
+            parts.append(f"// {rel}\n{f.read()}")
     parts.append(BOOTSTRAP)
     return "\n".join(parts)
 
 
 def main():
     if frida is None:
-        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n"); sys.exit(2)
+        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n")
+        sys.exit(2)
     ap = argparse.ArgumentParser(description="Phase 5 FPNN capture (observation only)")
     m = ap.add_mutually_exclusive_group()
     m.add_argument("--spawn", action="store_true")
@@ -64,7 +68,9 @@ def main():
     ap.add_argument("--host", default=None)
     ap.add_argument("--config", default=os.path.join(CONFIGS, "default.json"))
     ap.add_argument("--out", default=None)
-    ap.add_argument("--label", default=None, help="tag this capture (e.g. 'login', 'send_march') for gameplay-event mapping")
+    ap.add_argument(
+        "--label", default=None, help="tag this capture (e.g. 'login', 'send_march') for gameplay-event mapping"
+    )
     ap.add_argument("--duration", type=float, default=0, help="auto-stop after N seconds (0 = until Ctrl+C)")
     args = ap.parse_args()
 
@@ -74,7 +80,9 @@ def main():
     pkg = config.get("package", "com.example.unitygame")
 
     ts = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
-    out_dir = args.out or os.path.join(os.getcwd(), "vantage_data", "captures", "session_" + ts + (("_" + args.label) if args.label else ""))
+    out_dir = args.out or os.path.join(
+        os.getcwd(), "vantage_data", "captures", "session_" + ts + (("_" + args.label) if args.label else "")
+    )
     os.makedirs(os.path.join(out_dir, "streams"), exist_ok=True)
     logger = Logger(out_dir, quiet=False)
 
@@ -84,10 +92,11 @@ def main():
     frames_out = open(os.path.join(out_dir, "frames.jsonl"), "a", buffering=1, encoding="utf-8")
     frame_count = [0]
 
-    print(f"{C.GRN}[*] FPNN capture -> {out_dir}"
-          f"{('  label='+args.label) if args.label else ''}{C.RESET}")
-    print(f"{C.YEL}[i] OBSERVATION ONLY — no injection/replay/modification. Drive ONE gameplay "
-          f"action at a time to map it (Objective 7).{C.RESET}")
+    print(f"{C.GRN}[*] FPNN capture -> {out_dir}" f"{('  label='+args.label) if args.label else ''}{C.RESET}")
+    print(
+        f"{C.YEL}[i] OBSERVATION ONLY — no injection/replay/modification. Drive ONE gameplay "
+        f"action at a time to map it (Objective 7).{C.RESET}"
+    )
 
     def flush_stream(key):
         s = streams[key]
@@ -97,7 +106,7 @@ def main():
             s["next"] += 1
         # parse complete frames, keep remainder
         consumed = 0
-        for rec, a, b in iter_stream(bytes(s["buf"])):
+        for rec, _a, b in iter_stream(bytes(s["buf"])):
             if rec.get("desync_skipped"):
                 consumed = b
                 continue
@@ -138,21 +147,24 @@ def main():
     try:
         device = get_device(args)
     except Exception as e:
-        print(f"{C.RED}[!] device: {e}{C.RESET}"); sys.exit(3)
+        print(f"{C.RED}[!] device: {e}{C.RESET}")
+        sys.exit(3)
 
     session = script = None
     try:
         if args.attach:
             session = device.attach(pkg)
         else:
-            pid = device.spawn([pkg]); session = device.attach(pid)
+            pid = device.spawn([pkg])
+            session = device.attach(pid)
         script = session.create_script(build_agent(config))
         script.on("message", on_message)
         script.load()
         if not args.attach:
             device.resume(pid)
     except Exception as e:
-        print(f"{C.RED}[!] attach/spawn: {e}{C.RESET}"); sys.exit(5)
+        print(f"{C.RED}[!] attach/spawn: {e}{C.RESET}")
+        sys.exit(5)
 
     print(f"{C.GRN}[*] capturing… Ctrl+C to stop.{C.RESET}")
     try:
@@ -165,8 +177,10 @@ def main():
         pass
     finally:
         try:
-            if script: script.unload()
-            if session: session.detach()
+            if script:
+                script.unload()
+            if session:
+                session.detach()
         except Exception:
             pass
         frames_out.close()

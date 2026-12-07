@@ -1,9 +1,10 @@
 """Integration tests for correlation + schema inference over synthetic frames."""
+
 import json
 import os
 
-from vantage.protocol.correlate import load_frames, correlate
-from vantage.protocol.schema import infer, command_key
+from vantage.protocol.correlate import correlate, load_frames
+from vantage.protocol.schema import command_key, infer
 from vantage.protocol.synthetic import write_session
 
 
@@ -48,6 +49,7 @@ def test_build_writes_artifacts(tmp_path):
     d = str(tmp_path / "s")
     write_session(d, label="login")
     from vantage.protocol.build import build
+
     out = str(tmp_path / "protocol")
     res = build([d], out, target="synthetic")
     assert res["frames"] == 13 and res["commands"] == 5

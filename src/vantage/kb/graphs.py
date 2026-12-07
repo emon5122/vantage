@@ -3,6 +3,7 @@ kb/graphs.py — generate Graphviz (.dot) and Mermaid (.mmd) diagrams from the K
 packet flow, opcode relationships, schema evolution, class relationships.
 Text output only (render externally). Observation-derived.
 """
+
 import os
 
 
@@ -12,16 +13,19 @@ def _san(s):
 
 def packet_flow_mermaid(db, version=None):
     L = ["flowchart LR"]
-    rows = db.q("""SELECT a.label AS action, c.command_key AS cmd, c.direction AS dir, c.obs_count AS n
+    rows = db.q(
+        """SELECT a.label AS action, c.command_key AS cmd, c.direction AS dir, c.obs_count AS n
                    FROM gameplay_actions a
                    JOIN relationships r ON r.src_type='action' AND r.src_id=a.id AND r.dst_type='command'
                    JOIN commands c ON c.id=r.dst_id """ + ("WHERE c.version=?" if version else ""),
-                (version,) if version else ())
+        (version,) if version else (),
+    )
     seen = set()
     for r in rows:
         a, cmd = _san(r["action"]), _san(r["cmd"])
         if a not in seen:
-            L.append(f'  A_{a}["{r["action"]}"]'); seen.add(a)
+            L.append(f'  A_{a}["{r["action"]}"]')
+            seen.add(a)
         L.append(f'  A_{a} -->|{r["n"]}x| C_{cmd}["{r["cmd"]}"]')
     if len(L) == 1:
         L.append("  empty[No captured actions yet]")
@@ -29,9 +33,12 @@ def packet_flow_mermaid(db, version=None):
 
 
 def opcode_relationships_dot(db, version=None):
-    L = ["digraph opcodes {", '  rankdir=LR; node[shape=box,fontsize=10];']
-    rows = db.q("SELECT command_key, category, request_cmd_id, obs_count, confidence_grade FROM commands "
-                + ("WHERE version=?" if version else ""), (version,) if version else ())
+    L = ["digraph opcodes {", "  rankdir=LR; node[shape=box,fontsize=10];"]
+    rows = db.q(
+        "SELECT command_key, category, request_cmd_id, obs_count, confidence_grade FROM commands "
+        + ("WHERE version=?" if version else ""),
+        (version,) if version else (),
+    )
     cats = {}
     for r in rows:
         cats.setdefault(r["category"] or "uncategorised", []).append(r)
@@ -47,9 +54,12 @@ def opcode_relationships_dot(db, version=None):
 
 def class_relationships_mermaid(db, version=None, limit=60):
     L = ["flowchart TD"]
-    rows = db.q("SELECT namespace, name, role FROM classes "
-                + ("WHERE version=? " if version else "") +
-                "ORDER BY confidence DESC LIMIT ?", ((version, limit) if version else (limit,)))
+    rows = db.q(
+        "SELECT namespace, name, role FROM classes "
+        + ("WHERE version=? " if version else "")
+        + "ORDER BY confidence DESC LIMIT ?",
+        ((version, limit) if version else (limit,)),
+    )
     by_ns = {}
     for r in rows:
         by_ns.setdefault(r["namespace"] or "(global)", []).append(r)
@@ -66,8 +76,7 @@ def class_relationships_mermaid(db, version=None, limit=60):
 
 def schema_evolution_mermaid(db, command_key=None):
     L = ["timeline", "  title Schema/confidence evolution"]
-    sql = ("SELECT ch.ts, ch.entity_type, ch.grade, ch.reason FROM confidence_history ch "
-           "ORDER BY ch.ts LIMIT 200")
+    sql = "SELECT ch.ts, ch.entity_type, ch.grade, ch.reason FROM confidence_history ch " "ORDER BY ch.ts LIMIT 200"
     rows = db.q(sql)
     if not rows:
         return "timeline\n  title Schema evolution\n  none : no history yet"
@@ -77,7 +86,7 @@ def schema_evolution_mermaid(db, command_key=None):
         by_day.setdefault(day, []).append(f'{r["entity_type"]}:{r["grade"]}')
     for day, evs in by_day.items():
         uniq = list(dict.fromkeys(evs))[:6]
-        L.append(f'  {day} : ' + " : ".join(uniq))
+        L.append(f"  {day} : " + " : ".join(uniq))
     return "\n".join(L)
 
 

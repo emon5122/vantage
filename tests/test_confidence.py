@@ -1,4 +1,5 @@
 """Unit tests for the confidence engine (never-downgrade invariant)."""
+
 from vantage.kb import confidence as C
 
 
@@ -17,7 +18,7 @@ def test_merge_never_downgrades():
     m1 = C.merge(0.0, None, "verified(class)", 1, "static")
     assert m1["grade"] == "verified(class)"
     m2 = C.merge(m1["score"], m1["grade"], "Unknown", 1, "capture")
-    assert m2["score"] >= m1["score"]          # never lower
+    assert m2["score"] >= m1["score"]  # never lower
     assert C.grade_score(m2["grade"]) >= C.grade_score("verified(class)")
 
 
@@ -28,6 +29,6 @@ def test_merge_strengthens_on_stronger_evidence():
 
 
 def test_field_confidence_promotion():
-    assert C.field_confidence(1, 1, min_samples=3) == "Unknown"    # too few samples
-    assert C.field_confidence(5, 5, min_samples=3) == "Verified"   # all samples, stable
+    assert C.field_confidence(1, 1, min_samples=3) == "Unknown"  # too few samples
+    assert C.field_confidence(5, 5, min_samples=3) == "Verified"  # all samples, stable
     assert C.field_confidence(4, 5, min_samples=3) in ("Likely", "Unknown")  # optional field

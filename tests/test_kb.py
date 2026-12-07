@@ -1,4 +1,5 @@
 """Integration tests for the knowledge base: import, dedup, opcode learning."""
+
 from vantage.kb import importer
 
 
@@ -20,8 +21,10 @@ def test_dedup_idempotent(kb, synth_session):
 def test_packet_fingerprint_dedup(kb, synth_session):
     importer.import_capture(kb, synth_session, version="1.0.0", label="login")
     # 5 ping frames share one shape -> one packet row with obs_count 5
-    row = kb.q1("SELECT p.obs_count AS obs_count FROM packets p JOIN commands c ON c.id=p.command_id "
-                "WHERE c.command_key='method:ping'")
+    row = kb.q1(
+        "SELECT p.obs_count AS obs_count FROM packets p JOIN commands c ON c.id=p.command_id "
+        "WHERE c.command_key='method:ping'"
+    )
     assert row["obs_count"] == 5
 
 
@@ -45,11 +48,23 @@ def test_schema_field_confidence(kb, synth_session):
 
 def test_classes_import(kb, tmp_path):
     import json
+
     p = tmp_path / "ranked.json"
-    p.write_text(json.dumps([
-        {"assembly": "Assembly-CSharp", "namespace": "com.fpnn", "class": "TCPClient",
-         "role": "Network", "confidence": 0.9, "tier": "high", "verified": "static_monoscript"},
-    ]))
+    p.write_text(
+        json.dumps(
+            [
+                {
+                    "assembly": "Assembly-CSharp",
+                    "namespace": "com.fpnn",
+                    "class": "TCPClient",
+                    "role": "Network",
+                    "confidence": 0.9,
+                    "tier": "high",
+                    "verified": "static_monoscript",
+                },
+            ]
+        )
+    )
     res = importer.import_classes_ranked(kb, str(p), version="1.0.0")
     assert res["classes"] == 1
     assert kb.q1("SELECT role FROM classes WHERE name='TCPClient'")["role"] == "Network"

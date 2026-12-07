@@ -6,6 +6,7 @@ observation-count). Core rule: NEVER downgrade — a new, weaker observation may
 only add corroboration; it can never overwrite stronger existing evidence.
 Every change is journaled to confidence_history with a human reason.
 """
+
 import math
 
 # Evidence grades -> base score. Higher = stronger.
@@ -29,8 +30,14 @@ GRADE_SCORE = {
 
 # Provenance ranking for tie-breaks / journaling.
 SOURCE_RANK = {
-    "capture": 5, "runtime": 5, "protocol.json": 4, "classifier": 3,
-    "request_map": 3, "opcode_map": 3, "static": 2, "import": 1,
+    "capture": 5,
+    "runtime": 5,
+    "protocol.json": 4,
+    "classifier": 3,
+    "request_map": 3,
+    "opcode_map": 3,
+    "static": 2,
+    "import": 1,
 }
 
 

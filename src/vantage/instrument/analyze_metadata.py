@@ -10,10 +10,11 @@ Output (in the session dir):
   types.json    Assembly -> Namespace -> Class -> Method tree (recovered)
   report.md     managed architecture report + confidence ranking + diagrams
 """
+
 import json
 import os
 import sys
-from collections import defaultdict, Counter
+from collections import Counter, defaultdict
 
 
 def load_recovered(path):
@@ -57,8 +58,10 @@ def main():
         sys.exit(1)
     recovered, base = load_recovered(sys.argv[1])
     if not recovered:
-        print("[!] no recovered_class records found (recovery may have been blocked by an "
-              "unlocated IL2CPP API — see the session's events.jsonl B4 'recovery_blocked').")
+        print(
+            "[!] no recovered_class records found (recovery may have been blocked by an "
+            "unlocated IL2CPP API — see the session's events.jsonl B4 'recovery_blocked')."
+        )
     # de-dup
     seen = set()
     uniq = []
@@ -85,42 +88,53 @@ def main():
     for asm, nss in tree.items():
         types[asm] = {}
         for ns, classes in nss.items():
-            types[asm][ns] = [{
-                "class": c.get("name"),
-                "role": c.get("role"),
-                "confidence": c.get("confidence"),
-                "tier": c.get("tier"),
-                "verified": c.get("verified"),
-                "method_count": c.get("method_count"),
-                "methods": c.get("methods", []),
-                "correlation": c.get("correlation", []),
-            } for c in sorted(classes, key=lambda x: -(x.get("confidence") or 0))]
+            types[asm][ns] = [
+                {
+                    "class": c.get("name"),
+                    "role": c.get("role"),
+                    "confidence": c.get("confidence"),
+                    "tier": c.get("tier"),
+                    "verified": c.get("verified"),
+                    "method_count": c.get("method_count"),
+                    "methods": c.get("methods", []),
+                    "correlation": c.get("correlation", []),
+                }
+                for c in sorted(classes, key=lambda x: -(x.get("confidence") or 0))
+            ]
 
     with open(os.path.join(base, "types.json"), "w", encoding="utf-8") as f:
         json.dump(types, f, indent=2, ensure_ascii=False)
 
     ranked = sorted(uniq, key=lambda x: -(x.get("confidence") or 0))
 
-    md = ["# Managed architecture report (runtime-recovered)\n",
-          f"- Recovered classified classes: **{len(uniq)}**",
-          f"- By tier: `{dict(by_tier)}`",
-          f"- By role: `{dict(by_role.most_common())}`\n",
-          "> `verified: runtime_metadata` = read from the in-memory (already-decrypted) "
-          "type system via the runtime's own read-only API. Method `rva` values are "
-          "MethodInfo.methodPointer offsets. No decryption/keys/patching involved.\n",
-          "## Networking / serialization / update / asset classes (ranked)\n",
-          "| conf | tier | role | assembly | namespace | class | #methods |",
-          "|---|---|---|---|---|---|---|"]
+    md = [
+        "# Managed architecture report (runtime-recovered)\n",
+        f"- Recovered classified classes: **{len(uniq)}**",
+        f"- By tier: `{dict(by_tier)}`",
+        f"- By role: `{dict(by_role.most_common())}`\n",
+        "> `verified: runtime_metadata` = read from the in-memory (already-decrypted) "
+        "type system via the runtime's own read-only API. Method `rva` values are "
+        "MethodInfo.methodPointer offsets. No decryption/keys/patching involved.\n",
+        "## Networking / serialization / update / asset classes (ranked)\n",
+        "| conf | tier | role | assembly | namespace | class | #methods |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for c in ranked[:120]:
-        md.append(f"| {c.get('confidence')} | {c.get('tier')} | {c.get('role')} | "
-                  f"`{c.get('assembly')}` | `{c.get('ns')}` | `{c.get('name')}` | {c.get('method_count','?')} |")
+        md.append(
+            f"| {c.get('confidence')} | {c.get('tier')} | {c.get('role')} | "
+            f"`{c.get('assembly')}` | `{c.get('ns')}` | `{c.get('name')}` | {c.get('method_count','?')} |"
+        )
 
     # method signature sample for the top networking classes
     md.append("\n## Recovered method signatures (sample, top classes)\n")
     for c in ranked[:15]:
         md.append(f"### `{c.get('ns')}.{c.get('name')}`  ({c.get('role')}, conf {c.get('confidence')})")
         for m in (c.get("methods") or [])[:12]:
-            params = ", ".join([p or "?" for p in (m.get("param_types") or [])]) if m.get("param_types") else f"{m.get('params','?')} args"
+            params = (
+                ", ".join([p or "?" for p in (m.get("param_types") or [])])
+                if m.get("param_types")
+                else f"{m.get('params','?')} args"
+            )
             md.append(f"- `{m.get('ret','?')} {m.get('name')}({params})`  rva={m.get('rva')}")
         md.append("")
 

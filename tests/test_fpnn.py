@@ -1,6 +1,7 @@
 """Unit tests for the FPNN frame parser + stream reassembly."""
-from vantage.protocol.fpnn import parse_message, iter_stream, parse_header, looks_like_fpnn
-from vantage.protocol.synthetic import frame, mp, synthetic_session
+
+from vantage.protocol.fpnn import iter_stream, looks_like_fpnn, parse_header, parse_message
+from vantage.protocol.synthetic import frame, synthetic_session
 
 
 def test_header_fields():

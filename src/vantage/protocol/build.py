@@ -18,12 +18,13 @@ nothing is transmitted, injected, replayed, or modified.
 CLI:
     python -m vantage.protocol.build <capture_dir> [more_dirs...] [--out DIR] [--target NAME]
 """
+
 import argparse
 import json
 import os
 import re
 
-from vantage.protocol.correlate import load_frames, correlate
+from vantage.protocol.correlate import correlate, load_frames
 from vantage.protocol.schema import infer
 
 # Evidence-graded framing spec (public FPNN standard; applications that embed the
@@ -31,34 +32,68 @@ from vantage.protocol.schema import infer
 # flip to "observed" once a live capture magic-matches. Application-layer notes
 # (auth/encryption) are deliberately generic and observation-scoped.
 FRAMING_SPEC = {
-    "transport": {"type": "TCP", "value": "raw stream (com.fpnn.TCPClient/TCPConnection)", "confidence": "verified(class)"},
+    "transport": {
+        "type": "TCP",
+        "value": "raw stream (com.fpnn.TCPClient/TCPConnection)",
+        "confidence": "verified(class)",
+    },
     "magic": {"tcp": "FPNN (0x46504E4E)", "udp": "FUNN", "confidence": "spec"},
     "header_bytes": 12,
     "header": [
         {"offset": 0, "size": 4, "field": "magic", "confidence": "spec"},
         {"offset": 4, "size": 1, "field": "version", "note": "typically 0x01", "confidence": "spec"},
         {"offset": 5, "size": 1, "field": "flag", "note": "0x80 FLAG_MSGPACK, 0x40 FLAG_JSON", "confidence": "spec"},
-        {"offset": 6, "size": 1, "field": "mtype", "note": "0 oneway-quest, 1 twoway-quest, 2 answer", "confidence": "spec"},
-        {"offset": 7, "size": 1, "field": "ss", "note": "quest: method-name length; answer: status", "confidence": "spec"},
+        {
+            "offset": 6,
+            "size": 1,
+            "field": "mtype",
+            "note": "0 oneway-quest, 1 twoway-quest, 2 answer",
+            "confidence": "spec",
+        },
+        {
+            "offset": 7,
+            "size": 1,
+            "field": "ss",
+            "note": "quest: method-name length; answer: status",
+            "confidence": "spec",
+        },
         {"offset": 8, "size": 4, "field": "psize", "note": "payload size, little-endian", "confidence": "spec"},
     ],
     "after_header": [
-        {"field": "seqNum", "size": 4, "note": "LE; present for two-way quest & answer (one-way: confirm by capture)", "confidence": "spec"},
+        {
+            "field": "seqNum",
+            "size": 4,
+            "note": "LE; present for two-way quest & answer (one-way: confirm by capture)",
+            "confidence": "spec",
+        },
         {"field": "method", "size": "ss", "note": "quest only, UTF-8", "confidence": "spec"},
         {"field": "payload", "size": "psize", "note": "MessagePack map (FLAG_MSGPACK) or JSON", "confidence": "spec"},
     ],
-    "encoding": {"value": "MessagePack", "evidence": "com.fpnn.msgpack.MsgPacker/MsgUnpacker + FLAG_MSGPACK", "confidence": "verified(class)"},
-    "authentication": {"value": "first two-way quest after connect typically carries a session token",
-                       "confidence": "inferred", "note": "confirm method + fields by capturing the login exchange"},
+    "encoding": {
+        "value": "MessagePack",
+        "evidence": "com.fpnn.msgpack.MsgPacker/MsgUnpacker + FLAG_MSGPACK",
+        "confidence": "verified(class)",
+    },
+    "authentication": {
+        "value": "first two-way quest after connect typically carries a session token",
+        "confidence": "inferred",
+        "note": "confirm method + fields by capturing the login exchange",
+    },
     "heartbeat": {"value": "recurring same-method quest at a regular interval", "confidence": "capture-derived"},
     "reconnect": {"value": "new connect() to same peer after close()", "confidence": "capture-derived"},
     "request_ids": {"value": "seqNum (LE u32), monotonic per connection", "confidence": "spec"},
     "push_messages": {"value": "one-way quest (mtype=0) arriving on rx", "confidence": "spec+capture"},
     "compression": {"value": "FPNN supports a ZIP flag; observe the flag byte", "confidence": "spec/observe"},
-    "encryption": {"value": "raw TCP (no TLS on the FPNN socket); any application-layer field encryption is observed, never removed",
-                   "confidence": "observe", "note": "no protection, signing, or integrity check is bypassed"},
+    "encryption": {
+        "value": "raw TCP (no TLS on the FPNN socket); any application-layer field encryption is observed, never removed",
+        "confidence": "observe",
+        "note": "no protection, signing, or integrity check is bypassed",
+    },
     "error_handling": {"value": "answer with ss(status) != 0 carries an error payload", "confidence": "spec"},
-    "version_negotiation": {"value": "header.version; application version negotiated out of band over HTTP", "confidence": "spec+inferred"},
+    "version_negotiation": {
+        "value": "header.version; application version negotiated out of band over HTTP",
+        "confidence": "spec+inferred",
+    },
 }
 
 
@@ -71,27 +106,50 @@ def build(capture_dirs, out_dir, target="unknown"):
     for d in capture_dirs:
         fs = load_frames(d)
         frames.extend(fs)
-    corr = correlate(frames) if frames else {"stats": {}, "pairs": [], "pushes": [], "unanswered": [], "heartbeats": [], "retries": []}
+    corr = (
+        correlate(frames)
+        if frames
+        else {"stats": {}, "pairs": [], "pushes": [], "unanswered": [], "heartbeats": [], "retries": []}
+    )
     schemas = infer(frames) if frames else {}
 
     os.makedirs(os.path.join(out_dir, "schemas"), exist_ok=True)
 
-    opcode_map = {k: {"command": k, "samples": sc["samples"], "directions": sc["directions"],
-                      "message_types": sc["message_types"], "encoding": sc["encoding"],
-                      "confidence": sc["overall_confidence"]} for k, sc in schemas.items()}
-    request_map = {k: {"command": k, "request_cmd_id": None, "managed_class": None, "calling_method": None,
-                       "schema_ref": f"schemas/{sanitize(k)}.json", "confidence": sc["overall_confidence"]}
-                   for k, sc in schemas.items()}
+    opcode_map = {
+        k: {
+            "command": k,
+            "samples": sc["samples"],
+            "directions": sc["directions"],
+            "message_types": sc["message_types"],
+            "encoding": sc["encoding"],
+            "confidence": sc["overall_confidence"],
+        }
+        for k, sc in schemas.items()
+    }
+    request_map = {
+        k: {
+            "command": k,
+            "request_cmd_id": None,
+            "managed_class": None,
+            "calling_method": None,
+            "schema_ref": f"schemas/{sanitize(k)}.json",
+            "confidence": sc["overall_confidence"],
+        }
+        for k, sc in schemas.items()
+    }
     protocol = {
         "target": target,
         "framing": FRAMING_SPEC,
         "observed": {
-            "frames": len(frames), "correlation": corr["stats"], "heartbeats": corr["heartbeats"],
-            "pushes_count": len(corr["pushes"]), "retries_count": len(corr["retries"]),
+            "frames": len(frames),
+            "correlation": corr["stats"],
+            "heartbeats": corr["heartbeats"],
+            "pushes_count": len(corr["pushes"]),
+            "retries_count": len(corr["retries"]),
             "commands_observed": len(schemas),
         },
         "note": "framing fields are FPNN-standard (spec); opcodes/schemas are capture-derived. "
-                "No traffic was generated, replayed, or modified.",
+        "No traffic was generated, replayed, or modified.",
     }
     conf = {
         "framing": "spec (FPNN public standard) — magic-confirmed once captured",

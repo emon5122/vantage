@@ -35,7 +35,6 @@ try:
 except ImportError:  # frida is an optional runtime dependency
     frida = None
 
-import os
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # src/vantage
 AGENT = os.path.join(PKG, "agent")
 CONFIGS = os.path.join(PKG, "configs")
@@ -59,16 +58,37 @@ AGENT_FILES = [
     "agent/bootstrap.js",
 ]
 
+
 # ---- console colors -------------------------------------------------------
 class C:
-    RESET = "\033[0m"; DIM = "\033[2m"; RED = "\033[31m"; GRN = "\033[32m"
-    YEL = "\033[33m"; BLU = "\033[34m"; MAG = "\033[35m"; CYN = "\033[36m"
-PHASE_COLOR = {"A": C.CYN, "B": C.BLU, "C": C.MAG, "D": C.RED, "E": C.GRN,
-               "F": C.GRN, "G": C.YEL, "H": C.MAG, "I": C.YEL, "CORE": C.DIM, "BOOT": C.DIM}
+    RESET = "\033[0m"
+    DIM = "\033[2m"
+    RED = "\033[31m"
+    GRN = "\033[32m"
+    YEL = "\033[33m"
+    BLU = "\033[34m"
+    MAG = "\033[35m"
+    CYN = "\033[36m"
+
+
+PHASE_COLOR = {
+    "A": C.CYN,
+    "B": C.BLU,
+    "C": C.MAG,
+    "D": C.RED,
+    "E": C.GRN,
+    "F": C.GRN,
+    "G": C.YEL,
+    "H": C.MAG,
+    "I": C.YEL,
+    "CORE": C.DIM,
+    "BOOT": C.DIM,
+}
 
 
 class Logger:
     """Structured JSONL sink + human console."""
+
     def __init__(self, out_dir, quiet=False):
         self.dir = out_dir
         os.makedirs(out_dir, exist_ok=True)
@@ -108,26 +128,27 @@ class Logger:
     def close(self, summary=None):
         if summary:
             self.jsonl.write(json.dumps({"phase": "HOST", "event": "session_summary", "data": summary}) + "\n")
-        self.jsonl.close(); self.errlog.close()
+        self.jsonl.close()
+        self.errlog.close()
 
 
 def build_agent(config, offsets):
     parts = []
-    parts.append("globalThis.KS_CONFIG = %s;" % json.dumps(config))
-    parts.append("globalThis.KS_OFFSETS = %s;" % json.dumps(offsets or {}))
+    parts.append(f"globalThis.KS_CONFIG = {json.dumps(config)};")
+    parts.append(f"globalThis.KS_OFFSETS = {json.dumps(offsets or {})};")
     for rel in AGENT_FILES:
         path = os.path.join(PKG, rel)
         if not os.path.exists(path):
             raise FileNotFoundError(f"agent file missing: {rel}")
-        with open(path, "r", encoding="utf-8") as f:
-            parts.append("// ==== %s ====\n%s" % (rel, f.read()))
+        with open(path, encoding="utf-8") as f:
+            parts.append(f"// ==== {rel} ====\n{f.read()}")
     return "\n".join(parts)
 
 
 def load_json(path, default=None):
     if not path or not os.path.exists(path):
         return default
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -155,7 +176,8 @@ def get_device(args):
 
 def main():
     if frida is None:
-        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n"); sys.exit(2)
+        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n")
+        sys.exit(2)
     ap = argparse.ArgumentParser(description="the target application Frida instrumentation launcher (observation only)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--spawn", action="store_true", help="spawn the package fresh (best coverage of early init)")
@@ -166,10 +188,21 @@ def main():
     ap.add_argument("--config", default=os.path.join(CONFIGS, "default.json"))
     ap.add_argument("--offsets", default=None, help="il2cpp offsets json (default: config.il2cpp.offsets_file)")
     ap.add_argument("--out", default=None, help="log output dir (default logs/session_<ts>)")
-    ap.add_argument("--phases", default=None, help="comma list of phases to ENABLE exclusively, e.g. A_process,E_network")
+    ap.add_argument(
+        "--phases", default=None, help="comma list of phases to ENABLE exclusively, e.g. A_process,E_network"
+    )
     ap.add_argument("--quiet", action="store_true", help="JSONL only, no console stream")
-    for k in ["A_process", "B_il2cpp", "C_metadata", "D_decrypt", "E_network",
-              "F_requests", "G_assets", "H_strings", "I_lua"]:
+    for k in [
+        "A_process",
+        "B_il2cpp",
+        "C_metadata",
+        "D_decrypt",
+        "E_network",
+        "F_requests",
+        "G_assets",
+        "H_strings",
+        "I_lua",
+    ]:
         ap.add_argument("--no-" + k, dest="no_" + k, action="store_true", help="disable phase " + k)
     args = ap.parse_args()
 
@@ -179,15 +212,19 @@ def main():
     config = apply_phase_flags(config, args)
     pkg = config.get("package", "com.example.unitygame")
 
-    offs_path = args.offsets or os.path.join(HERE, (config.get("il2cpp", {}) or {}).get("offsets_file", "offsets/offsets.json"))
+    offs_path = args.offsets or os.path.join(
+        HERE, (config.get("il2cpp", {}) or {}).get("offsets_file", "offsets/offsets.json")
+    )
     offsets = load_json(offs_path, {}) or {}
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     out_dir = args.out or os.path.join(os.getcwd(), "vantage_data", "logs", "session_" + ts)
     logger = Logger(out_dir, quiet=args.quiet)
     print(f"{C.GRN}[*] logs -> {out_dir}{C.RESET}")
-    print(f"{C.YEL}[i] OBSERVATION ONLY — no bypass/patch/packet-modification. "
-          f"HTProtect may detect Frida and terminate the app; that is expected and not worked around.{C.RESET}")
+    print(
+        f"{C.YEL}[i] OBSERVATION ONLY — no bypass/patch/packet-modification. "
+        f"HTProtect may detect Frida and terminate the app; that is expected and not worked around.{C.RESET}"
+    )
 
     try:
         device = get_device(args)
@@ -216,8 +253,10 @@ def main():
 
     def on_detached(reason, *rest):
         logger.raw(f"session detached: {reason}")
-        print(f"{C.RED}[!] detached: {reason} "
-              f"(HTProtect/NIS anti-tamper or process exit — not bypassed by design){C.RESET}")
+        print(
+            f"{C.RED}[!] detached: {reason} "
+            f"(HTProtect/NIS anti-tamper or process exit — not bypassed by design){C.RESET}"
+        )
         stop["flag"] = True
 
     try:

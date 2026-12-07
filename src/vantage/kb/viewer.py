@@ -3,9 +3,10 @@ kb/viewer.py — build a self-contained static HTML viewer + search interface fr
 the KB (no external deps; data embedded as JSON; vanilla-JS filtering), and an
 optional local http server. Read-only.
 """
+
+import http.server
 import json
 import os
-import http.server
 import socketserver
 
 
@@ -18,12 +19,24 @@ def snapshot(db, version=None, limit=5000):
         s = db.q1("SELECT id, samples, overall_confidence FROM schemas WHERE command_id=?", (c["id"],))
         if s:
             schemas[c["command_key"]] = {
-                "samples": s["samples"], "confidence": s["overall_confidence"],
-                "fields": [dict(r) for r in db.q(
-                    "SELECT field,types,present_in,of_samples,optional,confidence FROM schema_fields WHERE schema_id=?", (s["id"],))],
+                "samples": s["samples"],
+                "confidence": s["overall_confidence"],
+                "fields": [
+                    dict(r)
+                    for r in db.q(
+                        "SELECT field,types,present_in,of_samples,optional,confidence FROM schema_fields WHERE schema_id=?",
+                        (s["id"],),
+                    )
+                ],
             }
-    classes = [dict(r) for r in db.q(f"SELECT assembly,namespace,name,role,confidence,tier FROM classes {where} "
-                                     f"ORDER BY confidence DESC LIMIT {limit}", args)]
+    classes = [
+        dict(r)
+        for r in db.q(
+            f"SELECT assembly,namespace,name,role,confidence,tier FROM classes {where} "
+            f"ORDER BY confidence DESC LIMIT {limit}",
+            args,
+        )
+    ]
     actions = [dict(r) for r in db.q("SELECT label,version,packet_count,session_id FROM gameplay_actions")]
     stats = {
         "commands": db.q1("SELECT COUNT(*) n FROM commands")["n"],
@@ -33,8 +46,14 @@ def snapshot(db, version=None, limit=5000):
         "sessions": db.q1("SELECT COUNT(*) n FROM sessions")["n"],
         "versions": [r["version"] for r in db.q("SELECT version FROM versions ORDER BY version")],
     }
-    return {"version": version or "all", "stats": stats, "commands": commands,
-            "schemas": schemas, "classes": classes, "actions": actions}
+    return {
+        "version": version or "all",
+        "stats": stats,
+        "commands": commands,
+        "schemas": schemas,
+        "classes": classes,
+        "actions": actions,
+    }
 
 
 HTML = """<!doctype html><html lang=en><head><meta charset=utf-8>

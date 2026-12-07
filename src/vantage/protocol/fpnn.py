@@ -1,21 +1,25 @@
 """
 fpnn_frame.py — FPNN wire-frame parser (observation/decoding only).
 
-FPNN (github.com/highras/fpnn) is an OPEN protocol; applications that embed the FPNN C# SDK
+FPNN (github.com/highras/fpnn) is an OPEN protocol
+applications that embed the FPNN C# SDK
 (com.fpnn.*, verified in Phase 4). The framing below is transcribed from the
 public FPNN protocol / SDK layout. Each parsed field carries a `confidence`:
   - "spec"  : defined by the public FPNN standard (structural certainty)
   - "observed": confirmed against captured bytes (magic matched, sizes consistent)
-This parser NEVER modifies bytes; it splits a captured TCP byte-stream into FPNN
+This parser NEVER modifies bytes
+it splits a captured TCP byte-stream into FPNN
 messages and decodes the MessagePack payload.
 
 FPNN TCP message layout (little-endian sizes):
   offset size field      notes
-  0      4    magic      "FPNN" (TCP) = 0x46 0x50 0x4E 0x4E ; "FUNN" for UDP
+  0      4    magic      "FPNN" (TCP) = 0x46 0x50 0x4E 0x4E
+  "FUNN" for UDP
   4      1    version    typically 0x01
   5      1    flag       bit7 0x80 = FLAG_MSGPACK, bit6 0x40 = FLAG_JSON, others reserved/zip
   6      1    mtype      0=one-way quest, 1=two-way quest, 2=answer
-  7      1    ss         quest: method-name length ; answer: status (0=ok, else error)
+  7      1    ss         quest: method-name length
+  answer: status (0=ok, else error)
   8      4    psize      payload size (LE)
   --- header end (12 bytes) ---
   12     4    seqNum     sequence / quest-id (LE)   [present for two-way quest & answer;
@@ -23,9 +27,11 @@ FPNN TCP message layout (little-endian sizes):
   16     ss   method     quest only: the FPNN interface/method name (UTF-8)
   ..     psize payload   MessagePack (if FLAG_MSGPACK) or JSON map
 """
+
 import struct
 
-from vantage.protocol.msgpack import decode as mp_decode, MsgpackError, to_jsonable
+from vantage.protocol.msgpack import MsgpackError, to_jsonable
+from vantage.protocol.msgpack import decode as mp_decode
 
 TCP_MAGIC = b"FPNN"
 UDP_MAGIC = b"FUNN"
@@ -46,7 +52,7 @@ def looks_like_fpnn(buf):
 def parse_header(buf, off=0):
     if off + HEADER_LEN > len(buf):
         return None
-    magic = bytes(buf[off:off + 4])
+    magic = bytes(buf[off : off + 4])
     if magic not in (TCP_MAGIC, UDP_MAGIC):
         raise FpnnParseError(f"bad magic {magic!r} at {off}")
     version = buf[off + 4]
@@ -92,11 +98,14 @@ def parse_message(buf, off=0, decode_payload=True):
     p = off + HEADER_LEN
     seq = None
     if has_seq:
-        seq = struct.unpack_from("<I", buf, p)[0]; p += 4
+        seq = struct.unpack_from("<I", buf, p)[0]
+        p += 4
     method = None
     if is_quest:
-        method = bytes(buf[p:p + hdr["ss"]]).decode("utf-8", "replace"); p += hdr["ss"]
-    payload_raw = bytes(buf[p:p + hdr["psize"]]); p += hdr["psize"]
+        method = bytes(buf[p : p + hdr["ss"]]).decode("utf-8", "replace")
+        p += hdr["ss"]
+    payload_raw = bytes(buf[p : p + hdr["psize"]])
+    p += hdr["psize"]
 
     rec = {
         "header": hdr,
@@ -106,8 +115,8 @@ def parse_message(buf, off=0, decode_payload=True):
         "payload_len": hdr["psize"],
         "payload_hex_head": payload_raw[:24].hex(),
         "confidence": {
-            "framing": "spec",           # FPNN public standard
-            "magic_matched": True,       # magic validated above
+            "framing": "spec",  # FPNN public standard
+            "magic_matched": True,  # magic validated above
             "payload_encoding": "msgpack" if hdr["flag_msgpack"] else ("json" if hdr["flag_json"] else "unknown"),
         },
     }
@@ -125,6 +134,7 @@ def parse_message(buf, off=0, decode_payload=True):
         elif hdr["flag_json"]:
             try:
                 import json
+
                 rec["payload"] = json.loads(payload_raw.decode("utf-8"))
                 rec["confidence"]["payload_decoded"] = "observed"
             except Exception as e:
@@ -138,7 +148,7 @@ def iter_stream(buf, off=0):
     returning the leftover offset so the caller can append more bytes."""
     pos = off
     while pos < len(buf):
-        if not looks_like_fpnn(buf[pos:pos + 4]):
+        if not looks_like_fpnn(buf[pos : pos + 4]):
             # resynchronise: scan forward to next magic (stream desync / partial)
             nxt = _find_next_magic(buf, pos + 1)
             if nxt is None:

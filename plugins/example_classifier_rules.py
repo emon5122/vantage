@@ -17,8 +17,10 @@ PLUGIN = {
 
 
 def register(registry):
-    registry.add_classifier_rule({
-        "category": "Economy",
-        "strong": ["shop", "store", "purchase", "wallet", "currency", "billing", "iap"],
-        "weak": ["price", "coin", "gem"],
-    })
+    registry.add_classifier_rule(
+        {
+            "category": "Economy",
+            "strong": ["shop", "store", "purchase", "wallet", "currency", "billing", "iap"],
+            "weak": ["price", "coin", "gem"],
+        }
+    )

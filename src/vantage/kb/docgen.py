@@ -4,6 +4,7 @@ protocol.md, opcode_reference.md, schema_reference.md, request_lifecycle.md,
 class_diagram.mmd, network_diagram.mmd, CHANGELOG.md.
 Every value is sourced from the DB; nothing is invented.
 """
+
 import json
 import os
 
@@ -19,14 +20,19 @@ def protocol_md(db, version):
     fr = _framing(db, version)
     cmds = db.q("SELECT COUNT(*) n FROM commands WHERE version=?", (version,))[0]["n"]
     pk = db.q("SELECT COUNT(*) n, COALESCE(SUM(obs_count),0) o FROM packets WHERE version=?", (version,))[0]
-    L = [f"# FPNN protocol — knowledge base view (version `{version}`)\n",
-         "_Auto-generated from the observation KB. Every field is evidence-graded; "
-         "nothing is guessed._\n",
-         f"- commands learned: **{cmds}**  ·  distinct packets: **{pk['n']}**  ·  observations: **{pk['o']}**\n",
-         "## Framing (grade shown)"]
+    L = [
+        f"# FPNN protocol — knowledge base view (version `{version}`)\n",
+        "_Auto-generated from the observation KB. Every field is evidence-graded; " "nothing is guessed._\n",
+        f"- commands learned: **{cmds}**  ·  distinct packets: **{pk['n']}**  ·  observations: **{pk['o']}**\n",
+        "## Framing (grade shown)",
+    ]
     if fr:
-        L.append(f"- transport: `{fr.get('transport',{}).get('value','?')}` ({fr.get('transport',{}).get('confidence','?')})")
-        L.append(f"- encoding: `{fr.get('encoding',{}).get('value','?')}` ({fr.get('encoding',{}).get('confidence','?')})")
+        L.append(
+            f"- transport: `{fr.get('transport',{}).get('value','?')}` ({fr.get('transport',{}).get('confidence','?')})"
+        )
+        L.append(
+            f"- encoding: `{fr.get('encoding',{}).get('value','?')}` ({fr.get('encoding',{}).get('confidence','?')})"
+        )
         L.append("- header:")
         for h in fr.get("header", []):
             L.append(f"  - +{h['offset']} [{h['size']}] `{h['field']}` — {h.get('note','')} _({h.get('confidence')})_")
@@ -36,33 +42,44 @@ def protocol_md(db, version):
     L.append("| command | cmdid | category | dir | conf | obs | rtt_med_ms | heartbeat_s |")
     L.append("|---|---|---|---|---|---|---|---|")
     for r in db.q("SELECT * FROM commands WHERE version=? ORDER BY obs_count DESC LIMIT 100", (version,)):
-        L.append(f"| `{r['command_key']}` | {r['request_cmd_id'] or ''} | {r['category'] or ''} | "
-                 f"{r['direction'] or ''} | {r['confidence_grade'] or '?'} | {r['obs_count']} | "
-                 f"{r['rtt_med_ms'] if r['rtt_med_ms'] is not None else ''} | "
-                 f"{r['heartbeat_s'] if r['heartbeat_s'] is not None else ''} |")
+        L.append(
+            f"| `{r['command_key']}` | {r['request_cmd_id'] or ''} | {r['category'] or ''} | "
+            f"{r['direction'] or ''} | {r['confidence_grade'] or '?'} | {r['obs_count']} | "
+            f"{r['rtt_med_ms'] if r['rtt_med_ms'] is not None else ''} | "
+            f"{r['heartbeat_s'] if r['heartbeat_s'] is not None else ''} |"
+        )
     return "\n".join(L) + "\n"
 
 
 def opcode_reference_md(db, version):
-    L = [f"# Opcode / command reference (`{version}`)\n",
-         "| command_key | opcode | RequestCmdID | managed_class | category | dir | confidence | first_seen | last_seen |",
-         "|---|---|---|---|---|---|---|---|---|"]
+    L = [
+        f"# Opcode / command reference (`{version}`)\n",
+        "| command_key | opcode | RequestCmdID | managed_class | category | dir | confidence | first_seen | last_seen |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
     for r in db.q("SELECT * FROM commands WHERE version=? ORDER BY category, command_key", (version,)):
-        L.append(f"| `{r['command_key']}` | {r['opcode'] if r['opcode'] is not None else ''} | "
-                 f"{r['request_cmd_id'] or ''} | {r['managed_class'] or ''} | {r['category'] or ''} | "
-                 f"{r['direction'] or ''} | {r['confidence_grade'] or '?'} ({r['confidence']:.2f}) | "
-                 f"{r['first_seen'] or ''} | {r['last_seen'] or ''} |")
+        L.append(
+            f"| `{r['command_key']}` | {r['opcode'] if r['opcode'] is not None else ''} | "
+            f"{r['request_cmd_id'] or ''} | {r['managed_class'] or ''} | {r['category'] or ''} | "
+            f"{r['direction'] or ''} | {r['confidence_grade'] or '?'} ({r['confidence']:.2f}) | "
+            f"{r['first_seen'] or ''} | {r['last_seen'] or ''} |"
+        )
     if len(L) == 3:
         L.append("| _(no commands yet — run capture.py then import)_ | | | | | | | | |")
     return "\n".join(L) + "\n"
 
 
 def schema_reference_md(db, version):
-    L = [f"# Schema reference (`{version}`)\n",
-         "_Field confidence: **Verified** (all samples, stable type, ≥3) · **Likely** · **Unknown**._\n"]
-    rows = db.q("""SELECT c.command_key AS ck, s.id AS sid, s.samples, s.overall_confidence
+    L = [
+        f"# Schema reference (`{version}`)\n",
+        "_Field confidence: **Verified** (all samples, stable type, ≥3) · **Likely** · **Unknown**._\n",
+    ]
+    rows = db.q(
+        """SELECT c.command_key AS ck, s.id AS sid, s.samples, s.overall_confidence
                    FROM schemas s JOIN commands c ON c.id=s.command_id WHERE s.version=?
-                   ORDER BY s.samples DESC""", (version,))
+                   ORDER BY s.samples DESC""",
+        (version,),
+    )
     if not rows:
         L.append("_(no schemas yet)_")
         return "\n".join(L) + "\n"
@@ -72,18 +89,28 @@ def schema_reference_md(db, version):
         L.append("|---|---|---|---|---|")
         for f in db.q("SELECT * FROM schema_fields WHERE schema_id=? ORDER BY field", (r["sid"],)):
             types = ",".join(json.loads(f["types"] or "{}").keys())
-            L.append(f"| `{f['field']}` | {types} | {f['present_in']}/{f['of_samples']} | "
-                     f"{'yes' if f['optional'] else 'no'} | {f['confidence']} |")
+            L.append(
+                f"| `{f['field']}` | {types} | {f['present_in']}/{f['of_samples']} | "
+                f"{'yes' if f['optional'] else 'no'} | {f['confidence']} |"
+            )
         L.append("")
     return "\n".join(L) + "\n"
 
 
 def request_lifecycle_md(db, version):
-    L = [f"# Request lifecycle (`{version}`)\n",
-         "```mermaid", "sequenceDiagram", "  participant C as Client", "  participant S as Gateway"]
-    pairs = db.q("""SELECT c.command_key ck, AVG(rp.rtt_ms) rtt, COUNT(*) n
+    L = [
+        f"# Request lifecycle (`{version}`)\n",
+        "```mermaid",
+        "sequenceDiagram",
+        "  participant C as Client",
+        "  participant S as Gateway",
+    ]
+    pairs = db.q(
+        """SELECT c.command_key ck, AVG(rp.rtt_ms) rtt, COUNT(*) n
                     FROM responses rp JOIN commands c ON c.id=rp.command_id
-                    WHERE c.version=? GROUP BY c.command_key ORDER BY n DESC LIMIT 12""", (version,))
+                    WHERE c.version=? GROUP BY c.command_key ORDER BY n DESC LIMIT 12""",
+        (version,),
+    )
     if not pairs:
         L.append("  C->>S: (no request/response pairs captured yet)")
     for p in pairs:
@@ -103,11 +130,16 @@ def network_diagram_md(db, version):
 
 
 def changelog_md(db):
-    L = ["# KB change log\n", "_Confidence upgrades over time (append-only provenance)._\n",
-         "| ts | entity | grade | source | reason |", "|---|---|---|---|---|"]
+    L = [
+        "# KB change log\n",
+        "_Confidence upgrades over time (append-only provenance)._\n",
+        "| ts | entity | grade | source | reason |",
+        "|---|---|---|---|---|",
+    ]
     for r in db.q("SELECT * FROM confidence_history ORDER BY id DESC LIMIT 200"):
-        L.append(f"| {r['ts']} | {r['entity_type']}#{r['entity_id']} | {r['grade']} | "
-                 f"{r['source']} | {r['reason']} |")
+        L.append(
+            f"| {r['ts']} | {r['entity_type']}#{r['entity_id']} | {r['grade']} | " f"{r['source']} | {r['reason']} |"
+        )
     return "\n".join(L) + "\n"
 
 

@@ -4,17 +4,19 @@ Builds SYNTHETIC classic-pcap and pcapng files (Ethernet/IPv4/TCP) carrying
 spec-conformant FPNN frames, then runs the real decode path. No real capture is
 used; this validates the tooling on fabricated input.
 """
+
 import json
 import os
 import struct
 
-from vantage.protocol.synthetic import synthetic_session
 from vantage.protocol import pcap
+from vantage.protocol.synthetic import synthetic_session
 
 
 def _eth_ipv4_tcp(src, sport, dst, dport, seq, payload):
     def ipnum(s):
         return bytes(int(x) for x in s.split("."))
+
     eth = b"\x00" * 6 + b"\x00" * 6 + struct.pack(">H", 0x0800)
     tcp = struct.pack(">HHIIBBHHH", sport, dport, seq, 0, (5 << 4), 0x18, 65535, 0, 0) + payload
     total = 20 + len(tcp)
@@ -26,7 +28,7 @@ def _segment_stream(stream, base_seq, mtu=40):
     """Yield (seq, chunk) splitting a byte stream into small TCP segments."""
     off = 0
     while off < len(stream):
-        chunk = stream[off:off + mtu]
+        chunk = stream[off : off + mtu]
         yield (base_seq + off) & 0xFFFFFFFF, chunk
         off += mtu
 
@@ -50,8 +52,12 @@ def _write_pcapng(path, packets):
         for ts, data in packets:
             tstick = int(ts * 1e6)
             pad = (4 - len(data) % 4) % 4
-            body = struct.pack("<IIII", 0, tstick >> 32, tstick & 0xFFFFFFFF, len(data)) + \
-                struct.pack("<I", len(data)) + data + b"\x00" * pad
+            body = (
+                struct.pack("<IIII", 0, tstick >> 32, tstick & 0xFFFFFFFF, len(data))
+                + struct.pack("<I", len(data))
+                + data
+                + b"\x00" * pad
+            )
             total = 12 + len(body)
             f.write(struct.pack("<II", 0x00000006, total) + body + struct.pack("<I", total))
 
@@ -72,7 +78,7 @@ def _build_packets():
 
 
 def _check_session(out_dir, server):
-    frames = [json.loads(l) for l in open(os.path.join(out_dir, "frames.jsonl"))]
+    frames = [json.loads(line) for line in open(os.path.join(out_dir, "frames.jsonl"))]
     methods = [f.get("method") for f in frames if f.get("_dir") == "tx"]
     assert "login" in methods
     assert methods.count("ping") == 5
@@ -110,5 +116,6 @@ def test_pcap_session_imports_into_kb(tmp_path, kb):
     out = str(tmp_path / "sess")
     pcap.to_session(p, out, label="login")
     from vantage.kb import importer
+
     res = importer.import_capture(kb, out, version="1.0.0", label="login")
     assert res["frames"] >= 13 and res["commands"] >= 3

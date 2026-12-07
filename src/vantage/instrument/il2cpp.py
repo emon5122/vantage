@@ -17,6 +17,7 @@ Usage:
 Requires il2cpp API RVAs in offsets/offsets.json for a hardened HTProtect build,
 UNLESS --allow-probe successfully validates the export-index auto-map.
 """
+
 import argparse
 import json
 import os
@@ -28,9 +29,8 @@ try:
 except ImportError:
     frida = None
 
-from vantage.instrument.process import Logger, C, load_json, get_device
+from vantage.instrument.process import C, Logger, get_device, load_json
 
-import os
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # src/vantage
 AGENT = os.path.join(PKG, "agent")
 CONFIGS = os.path.join(PKG, "configs")
@@ -40,7 +40,7 @@ AGENT_FILES_P4 = [
     "agent/core/logger.js",
     "agent/core/utils.js",
     "agent/core/state.js",
-    "agent/hooks/process.js",       # module discovery + dlopen (libil2cpp base, JNI)
+    "agent/hooks/process.js",  # module discovery + dlopen (libil2cpp base, JNI)
     "agent/il2cpp/api_defs.js",
     "agent/il2cpp/classify.js",
     "agent/il2cpp/correlate.js",
@@ -53,13 +53,21 @@ AGENT_FILES_P4 = [
 BOOTSTRAP = r"""
 // ==== phase4 bootstrap ====
 (function () {
-  try { if (KS.phaseA && KS.phaseA.init) KS.phaseA.init(); } catch (e) { KS.log.error('BOOT','phaseA',{err:String(e)}); }
-  try { KS.phase4.init(); } catch (e) { KS.log.error('BOOT','phase4',{err:String(e)}); }
+  try { if (KS.phaseA && KS.phaseA.init) KS.phaseA.init()
+  } catch (e) { KS.log.error('BOOT','phaseA',{err:String(e)})
+  }
+  try { KS.phase4.init()
+  } catch (e) { KS.log.error('BOOT','phase4',{err:String(e)})
+  }
   rpc.exports = {
-    recover: function (o) { return KS.phase4.recover(o || {}); },
-    modules: function () { return KS.state.modules; },
-    stats:   function () { return KS.state.il2cpp.stats || null; },
-    ping:    function () { return 'pong'; }
+    recover: function (o) { return KS.phase4.recover(o || {})
+    },
+    modules: function () { return KS.state.modules
+    },
+    stats:   function () { return KS.state.il2cpp.stats || null
+    },
+    ping:    function () { return 'pong'
+    }
   };
   KS.log.important('BOOT','recover_agent_ready',{});
 })();
@@ -67,19 +75,19 @@ BOOTSTRAP = r"""
 
 
 def build_agent(config, offsets):
-    parts = ["globalThis.KS_CONFIG = %s;" % json.dumps(config),
-             "globalThis.KS_OFFSETS = %s;" % json.dumps(offsets or {})]
+    parts = [f"globalThis.KS_CONFIG = {json.dumps(config)};", f"globalThis.KS_OFFSETS = {json.dumps(offsets or {})};"]
     for rel in AGENT_FILES_P4:
         p = os.path.join(PKG, rel)
-        with open(p, "r", encoding="utf-8") as f:
-            parts.append("// ==== %s ====\n%s" % (rel, f.read()))
+        with open(p, encoding="utf-8") as f:
+            parts.append(f"// ==== {rel} ====\n{f.read()}")
     parts.append(BOOTSTRAP)
     return "\n".join(parts)
 
 
 def main():
     if frida is None:
-        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n"); sys.exit(2)
+        sys.stderr.write("[!] frida not installed. pip install 'vantage[instrument]'\n")
+        sys.exit(2)
     ap = argparse.ArgumentParser(description="Phase 4 IL2CPP runtime metadata recovery (observation only)")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--spawn", action="store_true")
@@ -94,7 +102,9 @@ def main():
     ap.add_argument("--names-only", action="store_true", help="skip method enumeration (fast class inventory)")
     ap.add_argument("--max-classes", type=int, default=None)
     ap.add_argument("--method-cap", type=int, default=None)
-    ap.add_argument("--allow-probe", action="store_true", help="enable L3 behavioral export-index probing (may crash/flag)")
+    ap.add_argument(
+        "--allow-probe", action="store_true", help="enable L3 behavioral export-index probing (may crash/flag)"
+    )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -106,7 +116,9 @@ def main():
         rc["allow_behavioral_probe"] = True
     pkg = config.get("package", "com.example.unitygame")
 
-    offs_path = args.offsets or os.path.join(HERE, (config.get("il2cpp", {}) or {}).get("offsets_file", "offsets/offsets.json"))
+    offs_path = args.offsets or os.path.join(
+        HERE, (config.get("il2cpp", {}) or {}).get("offsets_file", "offsets/offsets.json")
+    )
     offsets = load_json(offs_path, {}) or {}
 
     ts = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
@@ -115,11 +127,15 @@ def main():
     recovered = []  # accumulate 'recovered_class' events
 
     print(f"{C.GRN}[*] Phase 4 metadata recovery -> {out_dir}{C.RESET}")
-    print(f"{C.YEL}[i] OBSERVATION ONLY — reads in-memory metadata via the runtime's own API. "
-          f"No decryption, no key extraction, no patching, no bypass.{C.RESET}")
+    print(
+        f"{C.YEL}[i] OBSERVATION ONLY — reads in-memory metadata via the runtime's own API. "
+        f"No decryption, no key extraction, no patching, no bypass.{C.RESET}"
+    )
     if not offsets.get("libil2cpp.so") and not rc.get("allow_behavioral_probe"):
-        print(f"{C.YEL}[i] No il2cpp offsets and probing disabled: recovery will report the locator "
-              f"remedy + regscan candidates only. Add offsets/offsets.json or pass --allow-probe.{C.RESET}")
+        print(
+            f"{C.YEL}[i] No il2cpp offsets and probing disabled: recovery will report the locator "
+            f"remedy + regscan candidates only. Add offsets/offsets.json or pass --allow-probe.{C.RESET}"
+        )
 
     def on_message(message, data):
         if message.get("type") == "send":
@@ -136,7 +152,8 @@ def main():
     try:
         device = get_device(args)
     except Exception as e:
-        print(f"{C.RED}[!] device: {e}{C.RESET}"); sys.exit(3)
+        print(f"{C.RED}[!] device: {e}{C.RESET}")
+        sys.exit(3)
 
     agent_src = build_agent(config, offsets)
     session = script = None
@@ -144,14 +161,16 @@ def main():
         if args.attach:
             session = device.attach(pkg)
         else:
-            pid = device.spawn([pkg]); session = device.attach(pid)
+            pid = device.spawn([pkg])
+            session = device.attach(pid)
         script = session.create_script(agent_src)
         script.on("message", on_message)
         script.load()
         if not args.attach:
             device.resume(pid)
     except Exception as e:
-        print(f"{C.RED}[!] attach/spawn: {e}{C.RESET}"); sys.exit(5)
+        print(f"{C.RED}[!] attach/spawn: {e}{C.RESET}")
+        sys.exit(5)
 
     print(f"{C.GRN}[*] agent loaded; warming up {args.warmup}s for il2cpp_init/domain …{C.RESET}")
     time.sleep(args.warmup)
@@ -160,11 +179,13 @@ def main():
     try:
         exports = script.exports_sync if hasattr(script, "exports_sync") else script.exports
         print(f"{C.GRN}[*] starting recovery …{C.RESET}")
-        result = exports.recover({
-            "names_only": bool(args.names_only),
-            "max_classes": args.max_classes,
-            "method_cap": args.method_cap,
-        })
+        result = exports.recover(
+            {
+                "names_only": bool(args.names_only),
+                "max_classes": args.max_classes,
+                "method_cap": args.method_cap,
+            }
+        )
     except Exception as e:
         logger.raw(f"recover() error: {e}")
         print(f"{C.RED}[!] recover() failed (HTProtect may have terminated the session): {e}{C.RESET}")
@@ -175,8 +196,10 @@ def main():
         json.dump(meta, f, indent=2, ensure_ascii=False)
 
     try:
-        if script: script.unload()
-        if session: session.detach()
+        if script:
+            script.unload()
+        if session:
+            session.detach()
     except Exception:
         pass
     logger.close(summary={"events": logger.count, "recovered_classes": len(recovered), "result": result})

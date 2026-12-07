@@ -3,6 +3,7 @@ kb/updater.py — incremental updater. Scans a captures root for session dirs an
 imports only new/changed ones (content-hash gate in the importer makes unchanged
 re-imports a no-op). Safe to run repeatedly / on a schedule.
 """
+
 import os
 
 from vantage.kb import importer

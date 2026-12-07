@@ -2,6 +2,7 @@
 kb/versions.py — multi-version comparison + migration reports.
 Detects new/removed opcodes, changed schemas, new/removed classes, new endpoints.
 """
+
 import json
 
 
@@ -10,19 +11,27 @@ def _commands(db, version):
 
 
 def _classes(db, version):
-    return {f"{r['namespace']}.{r['name']}": dict(r)
-            for r in db.q("SELECT * FROM classes WHERE version=?", (version,))}
+    return {f"{r['namespace']}.{r['name']}": dict(r) for r in db.q("SELECT * FROM classes WHERE version=?", (version,))}
 
 
 def _schema_fields(db, command_id):
-    return {r["field"]: dict(r) for r in db.q(
-        "SELECT sf.* FROM schema_fields sf JOIN schemas s ON s.id=sf.schema_id WHERE s.command_id=?", (command_id,))}
+    return {
+        r["field"]: dict(r)
+        for r in db.q(
+            "SELECT sf.* FROM schema_fields sf JOIN schemas s ON s.id=sf.schema_id WHERE s.command_id=?", (command_id,)
+        )
+    }
 
 
 def _endpoints(db, version):
-    return {r["value"] for r in db.q(
-        "SELECT value FROM strings WHERE version=? AND (value LIKE 'http%' OR value LIKE 'wss%' "
-        "OR value LIKE '%.com%' OR value LIKE '%.net%' OR value LIKE '%.cn%')", (version,))}
+    return {
+        r["value"]
+        for r in db.q(
+            "SELECT value FROM strings WHERE version=? AND (value LIKE 'http%' OR value LIKE 'wss%' "
+            "OR value LIKE '%.com%' OR value LIKE '%.net%' OR value LIKE '%.cn%')",
+            (version,),
+        )
+    }
 
 
 def diff(db, v1, v2):
@@ -54,15 +63,20 @@ def diff(db, v1, v2):
     new_endpoints = sorted(e2 - e1)
 
     return {
-        "from": v1, "to": v2,
-        "new_opcodes": new_ops, "removed_opcodes": removed_ops,
+        "from": v1,
+        "to": v2,
+        "new_opcodes": new_ops,
+        "removed_opcodes": removed_ops,
         "schema_changes": schema_changes,
-        "new_classes": new_classes, "removed_classes": removed_classes,
+        "new_classes": new_classes,
+        "removed_classes": removed_classes,
         "new_endpoints": new_endpoints,
         "summary": {
-            "new_opcodes": len(new_ops), "removed_opcodes": len(removed_ops),
+            "new_opcodes": len(new_ops),
+            "removed_opcodes": len(removed_ops),
             "changed_schemas": len(schema_changes),
-            "new_classes": len(new_classes), "removed_classes": len(removed_classes),
+            "new_classes": len(new_classes),
+            "removed_classes": len(removed_classes),
             "new_endpoints": len(new_endpoints),
         },
     }
