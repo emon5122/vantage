@@ -12,16 +12,17 @@ Subcommands:
   search <query> [args...]                   canned queries (see below) or --sql "SELECT ..."
   stats                                      DB summary
 
-All operations are read-or-append only; nothing is transmitted or modified in the
+All operations are read-or-append only
+nothing is transmitted or modified in the
 target app. `docs` + `viewer` are auto-run after `import`/`update` unless --no-docs.
 """
+
 import argparse
 import json
 import os
-import sys
 
+from vantage.kb import docgen, importer, search, updater, versions, viewer
 from vantage.kb.db import open_db
-from vantage.kb import importer, updater, docgen, viewer, versions, search
 
 DEFAULT_DB = os.path.join(os.getcwd(), "vantage_data", "protocol.db")
 DEFAULT_DOCS = os.path.join(os.getcwd(), "vantage_data", "docs")
@@ -36,9 +37,25 @@ def _auto_regen(db, version, quiet=False):
 
 
 def cmd_stats(db, args):
-    for t in ["sessions", "connections", "commands", "packets", "requests", "responses", "schemas",
-              "schema_fields", "classes", "methods", "strings", "assets", "gameplay_actions",
-              "confidence_history", "relationships", "unknown_fields", "versions"]:
+    for t in [
+        "sessions",
+        "connections",
+        "commands",
+        "packets",
+        "requests",
+        "responses",
+        "schemas",
+        "schema_fields",
+        "classes",
+        "methods",
+        "strings",
+        "assets",
+        "gameplay_actions",
+        "confidence_history",
+        "relationships",
+        "unknown_fields",
+        "versions",
+    ]:
         n = db.q1(f"SELECT COUNT(*) n FROM {t}")["n"]
         print(f"  {t:20} {n}")
     obs = db.q1("SELECT COALESCE(SUM(obs_count),0) o FROM packets")["o"]
@@ -46,18 +63,40 @@ def cmd_stats(db, args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="kbctl", description="the target application protocol knowledge base (observation-only)")
+    ap = argparse.ArgumentParser(
+        prog="kbctl", description="the target application protocol knowledge base (observation-only)"
+    )
     ap.add_argument("--db", default=DEFAULT_DB)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("init")
-    p = sub.add_parser("import"); p.add_argument("path"); p.add_argument("--version", default="unknown"); p.add_argument("--label"); p.add_argument("--no-docs", action="store_true")
-    p = sub.add_parser("update"); p.add_argument("root"); p.add_argument("--version", default="unknown"); p.add_argument("--no-docs", action="store_true")
-    p = sub.add_parser("docs"); p.add_argument("--version", default="unknown"); p.add_argument("--out", default=DEFAULT_DOCS)
-    p = sub.add_parser("viewer"); p.add_argument("--version", default=None); p.add_argument("--out", default=DEFAULT_SITE)
-    p = sub.add_parser("serve"); p.add_argument("--out", default=DEFAULT_SITE); p.add_argument("--port", type=int, default=8765)
-    p = sub.add_parser("diff"); p.add_argument("v1"); p.add_argument("v2"); p.add_argument("--out")
-    p = sub.add_parser("search"); p.add_argument("query"); p.add_argument("rest", nargs="*"); p.add_argument("--sql"); p.add_argument("--version")
+    p = sub.add_parser("import")
+    p.add_argument("path")
+    p.add_argument("--version", default="unknown")
+    p.add_argument("--label")
+    p.add_argument("--no-docs", action="store_true")
+    p = sub.add_parser("update")
+    p.add_argument("root")
+    p.add_argument("--version", default="unknown")
+    p.add_argument("--no-docs", action="store_true")
+    p = sub.add_parser("docs")
+    p.add_argument("--version", default="unknown")
+    p.add_argument("--out", default=DEFAULT_DOCS)
+    p = sub.add_parser("viewer")
+    p.add_argument("--version", default=None)
+    p.add_argument("--out", default=DEFAULT_SITE)
+    p = sub.add_parser("serve")
+    p.add_argument("--out", default=DEFAULT_SITE)
+    p.add_argument("--port", type=int, default=8765)
+    p = sub.add_parser("diff")
+    p.add_argument("v1")
+    p.add_argument("v2")
+    p.add_argument("--out")
+    p = sub.add_parser("search")
+    p.add_argument("query")
+    p.add_argument("rest", nargs="*")
+    p.add_argument("--sql")
+    p.add_argument("--version")
     sub.add_parser("stats")
 
     args = ap.parse_args(argv)
@@ -75,7 +114,9 @@ def main(argv=None):
 
         elif args.cmd == "update":
             res = updater.scan_and_import(db, args.root, version=args.version)
-            print(f"[*] update: scanned={res.get('scanned')} imported={res.get('imported')} skipped={res.get('skipped')}")
+            print(
+                f"[*] update: scanned={res.get('scanned')} imported={res.get('imported')} skipped={res.get('skipped')}"
+            )
             if not args.no_docs:
                 _auto_regen(db, args.version)
 
@@ -104,7 +145,7 @@ def main(argv=None):
                 rows = search.run_sql(db, args.sql)
             elif args.query in search.CANNED:
                 fn, params = search.CANNED[args.query]
-                rows = fn(db, *(args.rest[:len(params)]))
+                rows = fn(db, *(args.rest[: len(params)]))
             else:
                 print(f"unknown query '{args.query}'. Canned: {list(search.CANNED)} or --sql \"SELECT ...\"")
                 return

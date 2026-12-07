@@ -23,6 +23,7 @@ Plugins MUST remain observation-only: decoders read bytes, they never emit or
 mutate traffic. The registry rejects nothing at import time, but the project's
 CONTRIBUTING guidelines and CI forbid offensive capability.
 """
+
 import importlib.util
 import os
 import sys
@@ -57,6 +58,7 @@ def _iter_plugin_modules():
     # entry points
     try:
         from importlib.metadata import entry_points
+
         eps = entry_points()
         group = eps.select(group="vantage.plugins") if hasattr(eps, "select") else eps.get("vantage.plugins", [])
         for ep in group:

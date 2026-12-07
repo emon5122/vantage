@@ -1,19 +1,43 @@
 """Unit tests for the dependency-free MessagePack decoder."""
+
 import struct
 
 import pytest
 
-from vantage.protocol.msgpack import decode, MsgpackError, to_jsonable
+from vantage.protocol.msgpack import MsgpackError, decode, to_jsonable
 from vantage.protocol.synthetic import mp
 
 
-@pytest.mark.parametrize("value", [
-    0, 1, 127, -1, -32, 255, 65535, 4294967295, -128, 2**40, -(2**40),
-    True, False, None, 1.5, -0.25,
-    "", "hello", "x" * 40,
-    [1, 2, 3], [], ["a", ["b", 2]],
-    {1: "a", 2: 2, 3: [1, 2]}, {}, {"k": {"nested": True}},
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        0,
+        1,
+        127,
+        -1,
+        -32,
+        255,
+        65535,
+        4294967295,
+        -128,
+        2**40,
+        -(2**40),
+        True,
+        False,
+        None,
+        1.5,
+        -0.25,
+        "",
+        "hello",
+        "x" * 40,
+        [1, 2, 3],
+        [],
+        ["a", ["b", 2]],
+        {1: "a", 2: 2, 3: [1, 2]},
+        {},
+        {"k": {"nested": True}},
+    ],
+)
 def test_roundtrip(value):
     val, tnode, consumed = decode(mp(value))
     assert consumed == len(mp(value))

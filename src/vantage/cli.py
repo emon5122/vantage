@@ -13,6 +13,7 @@ vantage.cli — unified command-line entry point.
 Sub-tool arguments are passed through verbatim (e.g. ``vantage kb --db x import ...``).
 Every subcommand is observation-only: nothing is injected, replayed, modified, or automated.
 """
+
 import sys
 
 from vantage import __version__
@@ -30,6 +31,7 @@ INSTRUMENT = {
 
 def _run(mod_path, argv):
     import importlib
+
     rc = importlib.import_module(mod_path).main(argv)
     return 0 if rc is None else rc
 
@@ -58,23 +60,28 @@ def main(argv=None):
             return _run("vantage.protocol.pcap", rest[1:])
         if rest and rest[0] == "synth":
             if len(rest) < 2:
-                print("usage: vantage protocol synth <out_dir> [--label L]"); return 1
+                print("usage: vantage protocol synth <out_dir> [--label L]")
+                return 1
             label = "synthetic"
             if "--label" in rest:
                 label = rest[rest.index("--label") + 1]
             from vantage.protocol.synthetic import write_session
+
             out = write_session(rest[1], label=label)
             print(f"[*] synthetic capture session -> {out}  (records are marked _synthetic)")
             return 0
-        print("usage: vantage protocol {build|synth|from-pcap} ..."); return 1
+        print("usage: vantage protocol {build|synth|from-pcap} ...")
+        return 1
 
     if cmd == "instrument":
         if not rest or rest[0] not in INSTRUMENT:
-            print(f"usage: vantage instrument {{{'|'.join(INSTRUMENT)}}} ..."); return 1
+            print(f"usage: vantage instrument {{{'|'.join(INSTRUMENT)}}} ...")
+            return 1
         return _run(INSTRUMENT[rest[0]], rest[1:])
 
     if cmd == "plugins":
         from vantage.plugins import discover
+
         plugins = discover()
         if not plugins:
             print("  (no plugins found; drop *.py into ./plugins or set VANTAGE_PLUGINS_DIR)")

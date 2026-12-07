@@ -1,21 +1,26 @@
 """Version comparison + search engine + classifier tests."""
+
 import json
 
-from vantage.kb import importer, versions, search
+from vantage.kb import importer, search, versions
 from vantage.metadata.classifier import score_one
 from vantage.protocol.synthetic import write_session
 
 
 def test_version_diff_detects_new_opcode_and_schema_change(kb, tmp_path):
     # v1: login {#1,#2,#3}
-    d1 = str(tmp_path / "v1"); write_session(d1, label="login")
+    d1 = str(tmp_path / "v1")
+    write_session(d1, label="login")
     importer.import_capture(kb, d1, version="1.0.0", label="login")
 
     # v2: a NEW command 'newcmd' + login with an extra field #9
-    from vantage.protocol.synthetic import frame
-    from vantage.protocol.fpnn import iter_stream
     import os
-    d2 = str(tmp_path / "v2"); os.makedirs(d2, exist_ok=True)
+
+    from vantage.protocol.fpnn import iter_stream
+    from vantage.protocol.synthetic import frame
+
+    d2 = str(tmp_path / "v2")
+    os.makedirs(d2, exist_ok=True)
     tx = bytearray()
     tx += frame(1, 1, {1: "u", 2: "t", 3: 1, 9: "extra"}, method="login")
     tx += frame(1, 2, {1: 5}, method="newcmd")
@@ -24,10 +29,13 @@ def test_version_diff_detects_new_opcode_and_schema_change(kb, tmp_path):
     rx += frame(2, 2, {1: 1}, status=0)
     with open(os.path.join(d2, "frames.jsonl"), "w") as f:
         for buf, dr in [(tx, "tx"), (rx, "rx")]:
-            for rec, a, b in iter_stream(bytes(buf)):
+            for rec, _a, _b in iter_stream(bytes(buf)):
                 if rec.get("desync_skipped"):
                     continue
-                rec["_dir"] = dr; rec["_ts"] = 0.0; rec["_fd"] = 1; rec["_peer"] = {"ip": "x", "port": 1}
+                rec["_dir"] = dr
+                rec["_ts"] = 0.0
+                rec["_fd"] = 1
+                rec["_peer"] = {"ip": "x", "port": 1}
                 f.write(json.dumps(rec) + "\n")
     open(os.path.join(d2, "connections.json"), "w").write('{"label":"login","connections":{}}')
     importer.import_capture(kb, d2, version="2.0.0", label="login")
@@ -48,6 +56,7 @@ def test_search_field_and_command(kb, synth_session):
 
 def test_search_rejects_non_select(kb):
     import pytest
+
     with pytest.raises(ValueError):
         search.run_sql(kb, "DROP TABLE commands")
 

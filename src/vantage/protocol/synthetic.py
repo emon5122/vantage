@@ -7,6 +7,7 @@ they are NOT captured from any application and are NOT evidence about any live
 protocol. This module contains a minimal MessagePack *encoder* used ONLY to build
 that synthetic input — the framework never encodes or transmits real traffic.
 """
+
 import struct
 
 
@@ -19,11 +20,11 @@ def mp(v):
     if v is False:
         return b"\xc2"
     if isinstance(v, int):
-        if 0 <= v <= 0x7f:
+        if 0 <= v <= 0x7F:
             return bytes([v])
         if -32 <= v < 0:
-            return bytes([v & 0xff])
-        if 0 <= v <= 0xffffffff:
+            return bytes([v & 0xFF])
+        if 0 <= v <= 0xFFFFFFFF:
             return b"\xce" + struct.pack(">I", v)
         return b"\xd3" + struct.pack(">q", v)
     if isinstance(v, float):
@@ -31,7 +32,7 @@ def mp(v):
     if isinstance(v, str):
         b = v.encode("utf-8")
         if len(b) <= 31:
-            return bytes([0xa0 | len(b)]) + b
+            return bytes([0xA0 | len(b)]) + b
         return b"\xd9" + bytes([len(b)]) + b
     if isinstance(v, list):
         out = bytes([0x90 | len(v)]) if len(v) <= 15 else b"\xdc" + struct.pack(">H", len(v))
@@ -60,12 +61,17 @@ def synthetic_session():
     Returns (tx_stream, tx_timestamps, rx_stream, rx_timestamps).
     """
     tx, rx, ts_tx, ts_rx = bytearray(), bytearray(), [], []
-    tx += frame(1, 1, {1: "user", 2: "token", 3: 42}, method="login"); ts_tx.append(0.0)
-    rx += frame(2, 1, {1: 100001, 2: "ok"}, status=0); ts_rx.append(0.05)
+    tx += frame(1, 1, {1: "user", 2: "token", 3: 42}, method="login")
+    ts_tx.append(0.0)
+    rx += frame(2, 1, {1: 100001, 2: "ok"}, status=0)
+    ts_rx.append(0.05)
     for i in range(5):
-        tx += frame(1, 2 + i, {1: 1700000000 + i}, method="ping"); ts_tx.append(1.0 + i)
-        rx += frame(2, 2 + i, {1: 1}, status=0); ts_rx.append(1.03 + i)
-    rx += frame(0, 7, {1: 3, 2: "push"}, method="onPush"); ts_rx.append(6.0)
+        tx += frame(1, 2 + i, {1: 1700000000 + i}, method="ping")
+        ts_tx.append(1.0 + i)
+        rx += frame(2, 2 + i, {1: 1}, status=0)
+        ts_rx.append(1.03 + i)
+    rx += frame(0, 7, {1: 3, 2: "push"}, method="onPush")
+    ts_rx.append(6.0)
     return bytes(tx), ts_tx, bytes(rx), ts_rx
 
 
@@ -73,13 +79,15 @@ def write_session(out_dir, label="synthetic", peer=("198.51.100.7", 13013)):
     """Write a synthetic capture session (frames.jsonl + connections.json)."""
     import json
     import os
+
     from vantage.protocol.fpnn import iter_stream
+
     os.makedirs(out_dir, exist_ok=True)
     tx, ts_tx, rx, ts_rx = synthetic_session()
     with open(os.path.join(out_dir, "frames.jsonl"), "w", encoding="utf-8") as f:
         for buf, direction, tss in [(tx, "tx", ts_tx), (rx, "rx", ts_rx)]:
             idx = 0
-            for rec, a, b in iter_stream(buf):
+            for rec, _a, _b in iter_stream(buf):
                 if rec.get("desync_skipped"):
                     continue
                 rec["_dir"] = direction
@@ -90,6 +98,13 @@ def write_session(out_dir, label="synthetic", peer=("198.51.100.7", 13013)):
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 idx += 1
     with open(os.path.join(out_dir, "connections.json"), "w", encoding="utf-8") as f:
-        json.dump({"label": label, "synthetic": True,
-                   "connections": {"91": {"peer": {"ip": peer[0], "port": peer[1]}, "lifetime_ms": 6000}}}, f, indent=2)
+        json.dump(
+            {
+                "label": label,
+                "synthetic": True,
+                "connections": {"91": {"peer": {"ip": peer[0], "port": peer[1]}, "lifetime_ms": 6000}},
+            },
+            f,
+            indent=2,
+        )
     return out_dir

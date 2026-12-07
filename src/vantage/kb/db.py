@@ -2,10 +2,11 @@
 kb/db.py — SQLite connection, migration, and upsert helpers for the KB.
 Tuned for scale: WAL, big cache, batched writes via transactions.
 """
+
+import hashlib
 import os
 import sqlite3
 import time
-import hashlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(HERE, "schema.sql")
@@ -45,8 +46,10 @@ class DB:
 
     # --- meta ---
     def set_meta(self, k, v):
-        self.conn.execute("INSERT INTO meta(key,value) VALUES(?,?) "
-                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, str(v)))
+        self.conn.execute(
+            "INSERT INTO meta(key,value) VALUES(?,?) " "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (k, str(v)),
+        )
 
     def get_meta(self, k, default=None):
         r = self.conn.execute("SELECT value FROM meta WHERE key=?", (k,)).fetchone()
@@ -72,35 +75,49 @@ class DB:
     def track_version(self, version):
         if not version:
             return
-        self.ex("INSERT INTO versions(version,first_seen,last_seen) VALUES(?,?,?) "
-                "ON CONFLICT(version) DO UPDATE SET last_seen=excluded.last_seen",
-                (version, now(), now()))
+        self.ex(
+            "INSERT INTO versions(version,first_seen,last_seen) VALUES(?,?,?) "
+            "ON CONFLICT(version) DO UPDATE SET last_seen=excluded.last_seen",
+            (version, now(), now()),
+        )
 
     # --- confidence helper: update an entity's score + journal ---
-    def bump_confidence(self, entity_type, entity_id, new_grade, count=1,
-                        source="import", version=None, field=None,
-                        score_col="confidence", grade_col="confidence_grade",
-                        table=None):
+    def bump_confidence(
+        self,
+        entity_type,
+        entity_id,
+        new_grade,
+        count=1,
+        source="import",
+        version=None,
+        field=None,
+        score_col="confidence",
+        grade_col="confidence_grade",
+        table=None,
+    ):
         from vantage.kb import confidence as C
+
         table = table or (entity_type + "s")
         row = self.q1(f"SELECT {score_col} AS s, {grade_col} AS g FROM {table} WHERE id=?", (entity_id,))
         old_s = row["s"] if row else 0.0
         old_g = row["g"] if row else None
         m = C.merge(old_s, old_g, new_grade, count, source)
         if m["changed"]:
-            self.ex(f"UPDATE {table} SET {score_col}=?, {grade_col}=? WHERE id=?",
-                    (m["score"], m["grade"], entity_id))
-        self.ex("INSERT INTO confidence_history(entity_type,entity_id,field,old_score,new_score,"
-                "grade,source,version,ts,reason,obs_count) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (entity_type, entity_id, field, old_s, m["score"], m["grade"], source,
-                 version, now(), m["reason"], count))
+            self.ex(f"UPDATE {table} SET {score_col}=?, {grade_col}=? WHERE id=?", (m["score"], m["grade"], entity_id))
+        self.ex(
+            "INSERT INTO confidence_history(entity_type,entity_id,field,old_score,new_score,"
+            "grade,source,version,ts,reason,obs_count) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            (entity_type, entity_id, field, old_s, m["score"], m["grade"], source, version, now(), m["reason"], count),
+        )
         return m
 
     def add_relationship(self, src_type, src_id, dst_type, dst_id, relation, evidence=None, version=None):
-        self.ex("INSERT INTO relationships(src_type,src_id,dst_type,dst_id,relation,evidence,version,obs_count) "
-                "VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(src_type,src_id,dst_type,dst_id,relation) "
-                "DO UPDATE SET obs_count=obs_count+1",
-                (src_type, src_id, dst_type, dst_id, relation, evidence, version))
+        self.ex(
+            "INSERT INTO relationships(src_type,src_id,dst_type,dst_id,relation,evidence,version,obs_count) "
+            "VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(src_type,src_id,dst_type,dst_id,relation) "
+            "DO UPDATE SET obs_count=obs_count+1",
+            (src_type, src_id, dst_type, dst_id, relation, evidence, version),
+        )
 
 
 def open_db(path):

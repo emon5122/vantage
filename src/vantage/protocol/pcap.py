@@ -19,12 +19,13 @@ Supported:
 Timing: per-frame timestamps are recovered from the packet that carried each
 frame's first byte, so heartbeat/RTT analysis works on real capture timing.
 """
+
 import bisect
 import json
 import os
 import struct
 
-from vantage.protocol.fpnn import iter_stream, parse_message, TCP_MAGIC
+from vantage.protocol.fpnn import TCP_MAGIC, iter_stream, parse_message
 
 ETH_P_IP = 0x0800
 ETH_P_IPV6 = 0x86DD
@@ -69,7 +70,7 @@ def _read_pcap(f):
 
 def _read_pcapng(f):
     interfaces = []  # linktype per interface index
-    tsresol = []     # seconds-per-tick per interface
+    tsresol = []  # seconds-per-tick per interface
     endian = "<"
     while True:
         hdr = f.read(8)
@@ -97,14 +98,14 @@ def _read_pcapng(f):
             _parse_idb_tsresol(body[8:], endian, tsresol)
         elif btype_i == 0x00000006:  # Enhanced Packet Block
             ifid, ts_hi, ts_lo, caplen, _orig = struct.unpack(endian + "IIIII", body[0:20])
-            data = body[20:20 + caplen]
+            data = body[20 : 20 + caplen]
             res = tsresol[ifid] if ifid < len(tsresol) else 1e-6
             ts = ((ts_hi << 32) | ts_lo) * res
             lt = interfaces[ifid] if ifid < len(interfaces) else 1
             yield ts, lt, data
         elif btype_i == 0x00000003:  # Simple Packet Block
             orig = struct.unpack(endian + "I", body[0:4])[0]
-            data = body[4:4 + orig]
+            data = body[4 : 4 + orig]
             lt = interfaces[0] if interfaces else 1
             yield 0.0, lt, data
         # other block types ignored
@@ -113,15 +114,15 @@ def _read_pcapng(f):
 def _parse_idb_tsresol(opts, endian, tsresol):
     i = 0
     while i + 4 <= len(opts):
-        code, ln = struct.unpack(endian + "HH", opts[i:i + 4])
+        code, ln = struct.unpack(endian + "HH", opts[i : i + 4])
         i += 4
-        val = opts[i:i + ln]
+        val = opts[i : i + ln]
         i += ln + ((4 - ln % 4) % 4)  # pad to 4
         if code == 0:
             break
         if code == 9 and ln >= 1:  # if_tsresol
             b = val[0]
-            tsresol[-1] = (10.0 ** -(b & 0x7f)) if not (b & 0x80) else (2.0 ** -(b & 0x7f))
+            tsresol[-1] = (10.0 ** -(b & 0x7F)) if not (b & 0x80) else (2.0 ** -(b & 0x7F))
 
 
 # --------------------------------------------------------------------------- #
@@ -135,7 +136,7 @@ def _ip_from_link(linktype, data):
             eth = struct.unpack(">H", data[12:14])[0]
             off = 14
             while eth == ETH_P_8021Q and len(data) >= off + 4:
-                eth = struct.unpack(">H", data[off + 2:off + 4])[0]
+                eth = struct.unpack(">H", data[off + 2 : off + 4])[0]
                 off += 4
             if eth == ETH_P_IP:
                 return 4, data[off:]
@@ -178,7 +179,7 @@ def _tcp_from_ip(ver, ip):
             src = _ipv6(ip[8:24])
             dst = _ipv6(ip[24:40])
             plen = struct.unpack(">H", ip[4:6])[0]
-            l4 = ip[40:40 + plen] if plen else ip[40:]
+            l4 = ip[40 : 40 + plen] if plen else ip[40:]
         if len(l4) < 20:
             return None
         sport, dport, seq = struct.unpack(">HHI", l4[0:8])
@@ -280,7 +281,7 @@ def to_session(pcap_path, out_dir, ports=None, label=None):
     n_frames = 0
     fd = 0
     with open(frames_path, "w", encoding="utf-8") as fout:
-        for fk, ends in flows.items():
+        for ends in flows.values():
             items = list(ends.values())
             reassembled = []
             for key, ds in items:
@@ -298,7 +299,7 @@ def to_session(pcap_path, out_dir, ports=None, label=None):
                 mt = rec["header"]["mtype"] if rec else None
                 tagged[key] = (buf, cps, ts, mt)
             tx_key = rx_key = None
-            for key, (buf, cps, ts, mt) in tagged.items():
+            for key, (_buf, _cps, _ts, mt) in tagged.items():
                 if mt in (0, 1) and tx_key is None:
                     tx_key = key
                 elif mt == 2 and rx_key is None:
@@ -310,11 +311,10 @@ def to_session(pcap_path, out_dir, ports=None, label=None):
                 rx_key = next((k for k in keys if k != tx_key), None)
 
             server_ip, server_port = tx_key[2], tx_key[3]
-            conns[str(fd)] = {"peer": {"ip": server_ip, "port": server_port},
-                              "lifetime_ms": None}
-            for key, (buf, cps, ts, mt) in tagged.items():
+            conns[str(fd)] = {"peer": {"ip": server_ip, "port": server_port}, "lifetime_ms": None}
+            for key, (buf, cps, _ts, _mt) in tagged.items():
                 direction = "tx" if key == tx_key else "rx"
-                for rec, a, b in iter_stream(buf):
+                for rec, a, _b in iter_stream(buf):
                     if rec.get("desync_skipped"):
                         continue
                     rec["_dir"] = direction
@@ -326,20 +326,36 @@ def to_session(pcap_path, out_dir, ports=None, label=None):
                     n_frames += 1
 
     with open(os.path.join(out_dir, "connections.json"), "w", encoding="utf-8") as f:
-        json.dump({"label": label or os.path.splitext(os.path.basename(pcap_path))[0],
-                   "source": "pcap", "connections": conns}, f, indent=2, ensure_ascii=False)
+        json.dump(
+            {
+                "label": label or os.path.splitext(os.path.basename(pcap_path))[0],
+                "source": "pcap",
+                "connections": conns,
+            },
+            f,
+            indent=2,
+            ensure_ascii=False,
+        )
     return {"pcap": pcap_path, "out": out_dir, "flows": len(conns), "frames": n_frames}
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog="vantage protocol from-pcap",
-                                 description="Decode FPNN sessions from a pcap/pcapng capture (observation only)")
+
+    ap = argparse.ArgumentParser(
+        prog="vantage protocol from-pcap",
+        description="Decode FPNN sessions from a pcap/pcapng capture (observation only)",
+    )
     ap.add_argument("pcap", help="path to a .pcap or .pcapng file")
     ap.add_argument("--out", default=None, help="output capture-session dir (default: <pcap>.session)")
     ap.add_argument("--label", default=None, help="gameplay label for the session")
-    ap.add_argument("--port", type=int, action="append", default=None,
-                    help="only consider these TCP ports (repeatable); default: all, FPNN auto-detected")
+    ap.add_argument(
+        "--port",
+        type=int,
+        action="append",
+        default=None,
+        help="only consider these TCP ports (repeatable); default: all, FPNN auto-detected",
+    )
     args = ap.parse_args(argv)
     out = args.out or (os.path.splitext(args.pcap)[0] + ".session")
     res = to_session(args.pcap, out, ports=set(args.port) if args.port else None, label=args.label)

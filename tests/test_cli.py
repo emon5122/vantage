@@ -1,4 +1,5 @@
 """Smoke tests for the unified CLI dispatch (observation-only)."""
+
 import json
 import os
 

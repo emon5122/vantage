@@ -10,16 +10,17 @@ Usage:
     python3 analyze.py logs/session_YYYYMMDD_HHMMSS
     python3 analyze.py logs/session_.../events.jsonl
 """
+
 import json
 import os
 import sys
-from collections import defaultdict, Counter
+from collections import Counter
 
 
 def load(path):
     if os.path.isdir(path):
         path = os.path.join(path, "events.jsonl")
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if line:
@@ -37,7 +38,7 @@ def main():
     src = sys.argv[1]
     base = src if os.path.isdir(src) else os.path.dirname(src)
 
-    libs = []            # (seq, name)
+    libs = []  # (seq, name)
     jni_onload = []
     register_natives = []
     unity_version = None
@@ -54,7 +55,9 @@ def main():
     summary = None
 
     for rec in load(src):
-        ph = rec.get("phase"); ev = rec.get("event"); d = rec.get("data", {})
+        ph = rec.get("phase")
+        ev = rec.get("event")
+        d = rec.get("data", {})
         by_phase[ph] += 1
         if ev == "library_loaded":
             libs.append((d.get("seq"), d.get("name")))
@@ -102,8 +105,9 @@ def main():
         "register_natives": register_natives[:50],
         "metadata_event_count": len(metadata_events),
         "plaintext_ready": plaintext_events,
-        "connections": [{"ip": ip, "port": port, "label": lbl, "count": n}
-                        for (ip, port, lbl), n in dests.most_common()],
+        "connections": [
+            {"ip": ip, "port": port, "label": lbl, "count": n} for (ip, port, lbl), n in dests.most_common()
+        ],
         "dns": Counter(dns).most_common(),
         "endpoints_recovered": sorted(endpoints),
         "interesting_strings": strings[:200],
@@ -116,7 +120,7 @@ def main():
         json.dump(out, f, indent=2, ensure_ascii=False)
 
     md = []
-    md.append(f"# Runtime session report\n")
+    md.append("# Runtime session report\n")
     md.append(f"- Events: **{out['events_total']}**  ·  by phase: `{out['by_phase']}`")
     md.append(f"- Unity: **{unity_version}**  ·  App: **{app_version}**\n")
     md.append("## Library load order")
@@ -149,8 +153,10 @@ def main():
         f.write("\n".join(md) + "\n")
 
     print(f"[*] wrote {os.path.join(base, 'report.md')} and report.json")
-    print(f"[*] {out['events_total']} events · {len(out['endpoints_recovered'])} endpoints · "
-          f"{len(out['library_load_order'])} libs · {len(lua_chunks)} lua chunks")
+    print(
+        f"[*] {out['events_total']} events · {len(out['endpoints_recovered'])} endpoints · "
+        f"{len(out['library_load_order'])} libs · {len(lua_chunks)} lua chunks"
+    )
 
 
 if __name__ == "__main__":

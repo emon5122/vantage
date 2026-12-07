@@ -11,11 +11,8 @@ Confidence per field:
   Likely   : present in most samples, or stable type but few samples
   Unknown  : sparse / mixed types / < min_samples
 """
-import json
-import os
-from collections import defaultdict, Counter
 
-from vantage.protocol.correlate import load_frames
+from collections import Counter, defaultdict
 
 # heuristics for finding an opcode/command field inside a generic payload
 OPCODE_KEYS = ["cmd", "cmdid", "cmd_id", "op", "opcode", "c", "1", "#1", "mtype", "type", "act", "action"]
